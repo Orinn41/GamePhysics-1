@@ -1,177 +1,203 @@
-
-
 #include "raylib.h"
 #include "raymath.h"
-#define RAYGUI_IMPLEMENTATION
-#include "raygui.h"
-#include "game.h"
-#include <string>
 #include <vector>
+#include <cassert>
 
-const unsigned int TARGET_FPS = 50; //frames/second
-float dt = 1.0f / TARGET_FPS; //seconds/frame
-float time = 0;
-
-class FizziksObject
+enum ColliderType
 {
-public:
-	Vector2 position = { 0,0 };
-	Vector2 velocity = { 0,0 };
-	float mass = 1; // in kg
-
-	float radius = 15; // circle radius in pixels
-	std::string name = "objekt";
-	Color color = RED;
-
-	void draw()
-	{
-		DrawCircle(position.x, position.y, radius, color);
-
-		DrawText(name.c_str(), position.x, position.y, radius * 2, LIGHTGRAY);
-
-		//Draw velocity (for fun)
-		DrawLineEx(position, position + velocity, 1, color);
-	}
+    COLLIDER_TYPE_INVALID,
+    COLLIDER_TYPE_CIRCLE,
+    COLLIDER_TYPE_HALF_SPACE
+    //COLLDER_BOX <-- not implemented yet
 };
 
-class FizziksWorld
+union Collider
 {
-private:
-	unsigned int objektCount = 0;
-public:
-	std::vector<FizziksObject> objects; // All objects in physics simulation
-	Vector2 accelerationGravity = { 0, 9 };
+    struct
+    {
+        float radius;
+    } circle;
 
-	void add(FizziksObject newObject) // Add to physics simulation
-	{
-		newObject.name = std::to_string(objektCount);
-		objects.push_back(newObject);
-		objektCount++;
-	}
+    struct
+    {
+        Vector2 normal;
+    } half_space;
 
-	// Update state of all physics objects
-	void update()
-	{
-		for (int i = 0; i < objects.size(); i++)
-		{
-			//vel = change in position / time, therefore     change in position = vel * time 
-			objects[i].position = objects[i].position + objects[i].velocity * dt;
-			//accel = deltaV / time (change in velocity over time) therefore     deltaV = accel * time
-			objects[i].velocity = objects[i].velocity + accelerationGravity * dt;
-			
-		}
-	}
+    struct
+    {
+        Vector2 extents;
+    } box;
 };
 
-float speed = 100;
-float angle = 0;
-float magnitude = 9.0f;
-float direction = 90.0f;
-Vector2 LaunchPosition = { 100, 500 };
-
-FizziksWorld world;
-
-
-//Remove objects offscreen
-void cleanup()
+struct PhysicsBody
 {
-	//For each object, check if it is offscreen!
-	for (int i = 0; i < world.objects.size(); i++)
-	{
-		//Is it offscreen?
-		if (world.objects[i].position.y > GetScreenHeight()
-			|| world.objects[i].position.y < 0
-			|| world.objects[i].position.x > GetScreenWidth()
-			|| world.objects[i].position.x < 0
-			)
-		{
-			//Destroy!
-			world.objects.erase(world.objects.begin() + i);
-			i--;
-		}
-	}
+    Vector2 position = Vector2Zeros;
+    Vector2 velocity = Vector2Zeros;
 
+    float drag = 1.0f;
+    float inv_mass = 1.0f;
+    float gravity_scale = 1.0f;
+
+    ColliderType collider_type = COLLIDER_TYPE_INVALID;
+    Collider collider{};
+    bool collision = false;
+    //Color color = MAGENTA;// Now colored based on collision status
+};
+
+// Physics Simulation
+struct PhysicsWorld
+{
+    Vector2 gravity = { 0.0f, 9.81f };
+    std::vector<PhysicsBody> entities;
+};
+
+// LE3 TODO -- Complete this function!
+bool CircleCircle(Vector2 pos1, float rad1, Vector2 pos2, float rad2)
+{
+    float dist = Vector2Distance(pos1, pos2);
+    return dist <= (rad1 + rad2);
 }
 
-//Changes world state
-void update()
+
+// LE4 TODO -- Complete this function!
+bool CircleHalfSpace(Vector2 pos_circle, float rad, Vector2 pos_half_space, Vector2 normal)
 {
-	dt = 1.0f / TARGET_FPS;
-	time += dt;
-
-	cleanup();
-	world.accelerationGravity = { magnitude * cosf(direction * DEG2RAD), magnitude * sinf(direction * DEG2RAD) };
-    world.update();
-	if (IsKeyPressed(KEY_SPACE))
-	{
-		FizziksObject newBird;
-		newBird.position = LaunchPosition;
-		newBird.velocity = { speed * (float)cos(angle * DEG2RAD), -speed * (float)sin(angle * DEG2RAD) };
-
-		//rand() % N produces random number from 0 to N-1
-		newBird.radius = (rand() % 26) + 5; // radius from 5-30
-		Color randomColor = { rand() % 256 , rand() % 256, rand() % 256, 255 };
-		newBird.color = randomColor;
-
-		world.add(newBird); // Add bird to simulation
-	}
-}
-
-//Display world state
-void draw()
-{
-	BeginDrawing();
-	ClearBackground(BLACK);
-	DrawText("Game2005_Boran_Akkoyun_101557415", 10, float(GetScreenHeight() - 30), 20, LIGHTGRAY);
-
-
-	GuiSliderBar(Rectangle{ 10, 15, 1000, 20 }, "", TextFormat("%.2f", time), &time, 0, 240);
-
-	GuiSliderBar(Rectangle{ 10, 40, 500, 30 }, "Speed", TextFormat("Speed: %.0f", speed), &speed, -1000, 1000);
-
-	GuiSliderBar(Rectangle{ 10, 80, 500, 30 }, "Angle", TextFormat("Angle: %.0f Degrees", angle), &angle, -180, 180);
-
-	//GuiSliderBar(Rectangle{ 10, 120, 500, 30 }, "Gravity Y", TextFormat("Gravity Y: %.0f Px/sec^2", world.accelerationGravity.y), &world.accelerationGravity.y, -1000, 1000);
-	GuiSliderBar(Rectangle{ 10, 120, 500, 30 }, "Gravity Magnitude", TextFormat("Magnitude: %.1f", magnitude), &magnitude, 0, 1000);
-
-	GuiSliderBar(Rectangle{ 10, 160, 500, 30 }, "Gravity Direction", TextFormat("Direction: %.0f Degrees", direction), &direction, -180, 180);
-
-	GuiSliderBar(Rectangle{ 10, 200, 500, 30 }, "Launch X", TextFormat("X: %.0f", LaunchPosition.x), &LaunchPosition.x, 0, GetScreenWidth());
-
-
-	GuiSliderBar(Rectangle{ 10, 240, 500, 30 }, "Launch Y", TextFormat("Y: %.0f", LaunchPosition.y), &LaunchPosition.y, 0, GetScreenHeight());
-
-
-	DrawText(TextFormat("Obects: %i", world.objects.size()), 10, 160, 30, LIGHTGRAY);
-
-	DrawText(TextFormat("T: %6.2f", time), GetScreenWidth() - 140, 10, 30, LIGHTGRAY);
-
-	Vector2 startPos = LaunchPosition;
-	Vector2 velocity = { speed * cos(angle * DEG2RAD), -speed * sin(angle * DEG2RAD) };
-
-	DrawLineEx(startPos, startPos + velocity, 3, RED);
-
-	//Draw all physics objects!
-	for (int i = 0; i < world.objects.size(); i++)
-	{
-		world.objects[i].draw();
-	}
-
-	EndDrawing();
+    // 1) Determine vector FROM half-space TO circle (AB = B - A)
+    // 2) Determine the distance from circle to half-space by scalar-projecting AB onto normal
+    // 3) Collision if distance is less than or equal to the radius of the circle
+    Vector2 to_circle = Vector2Subtract(pos_circle, pos_half_space);
+    float proj = Vector2DotProduct(to_circle, normal);
+    return proj <= rad;
 
 }
 
 int main()
 {
-	InitWindow(InitialWidth, InitialHeight, "Game2005_Boran_Akkoyun_101557415");
-	SetTargetFPS(TARGET_FPS);
+    PhysicsWorld world;
+    PhysicsBody* entity = nullptr;
 
-	while (!WindowShouldClose()) // Loops TARGET_FPS times per second
-	{
-		update();
-		draw();
-	}
+    // Static circle
+    world.entities.push_back({});
+    entity = &world.entities.back();
+    entity->position = { 400.0f, 400.0f };
+    entity->gravity_scale = 0.0f;
+    entity->collider_type = COLLIDER_TYPE_CIRCLE;
+    entity->collider.circle.radius = 20.0f;
 
-	CloseWindow();
-	return 0;
+    // Static half-space
+    world.entities.push_back({});
+    entity = &world.entities.back();
+    entity->position = { 400.0f, 600.0f };
+    entity->gravity_scale = 0.0f;
+    entity->collider_type = COLLIDER_TYPE_HALF_SPACE;
+    entity->collider.half_space.normal = Vector2UnitY * -1.0f;
+    //entity->collider.half_space.normal = Vector2Rotate(Vector2UnitX, -45.0f * DEG2RAD);
+    // Simply rotate the normal if you'd like it to change directions!
+
+    // Dynamic circle
+    world.entities.push_back({});
+    entity = &world.entities.back();
+    entity->collider_type = COLLIDER_TYPE_CIRCLE;
+    entity->collider.circle.radius = 20.0f;
+
+    InitWindow(800, 800, "Physics-1");
+    SetTargetFPS(60);
+    while (!WindowShouldClose())
+    {
+        float dt = GetFrameTime();
+        entity->position = GetMousePosition();
+
+        // Motion loop
+        for (size_t i = 0; i < world.entities.size(); i++)
+        {
+            PhysicsBody& e = world.entities[i];
+            Vector2 acc = world.gravity * e.gravity_scale;
+
+            e.velocity += acc * dt;             // v = a * t
+            e.position += e.velocity * dt;      // p = v * t
+
+            // Reset collision render status
+            e.collision = false;
+        }
+
+        // Collision loop (Test every object against all other objects)
+        for (size_t i = 0; i < world.entities.size(); i++)
+        {
+            for (size_t j = i + 1; j < world.entities.size(); j++)
+            {
+                PhysicsBody& a = world.entities[i];
+                PhysicsBody& b = world.entities[j];
+                assert(a.collider_type != COLLIDER_TYPE_INVALID && b.collider_type != COLLIDER_TYPE_INVALID);
+                bool collision = false;
+
+                if (a.collider_type == COLLIDER_TYPE_CIRCLE &&
+                    b.collider_type == COLLIDER_TYPE_CIRCLE)
+                {
+                    collision = CircleCircle(
+                        a.position, a.collider.circle.radius,
+                        b.position, b.collider.circle.radius
+                    );
+                }
+                else if (
+                    a.collider_type == COLLIDER_TYPE_CIRCLE &&
+                    b.collider_type == COLLIDER_TYPE_HALF_SPACE)
+                {
+                    collision = CircleHalfSpace(
+                        a.position, a.collider.circle.radius,
+                        b.position, b.collider.half_space.normal
+                    );
+                }
+                else if (
+                    a.collider_type == COLLIDER_TYPE_HALF_SPACE &&
+                    b.collider_type == COLLIDER_TYPE_CIRCLE)
+                {
+                    collision = CircleHalfSpace(
+                        b.position, b.collider.circle.radius,
+                        a.position, a.collider.half_space.normal
+                    );
+                }
+
+                a.collision |= collision;
+                b.collision |= collision;
+            }
+        }
+
+        BeginDrawing();
+        ClearBackground(WHITE);
+        for (const PhysicsBody& e : world.entities)
+        {
+            Color color = e.collision ? RED : GREEN;
+            if (e.collider_type == COLLIDER_TYPE_CIRCLE)
+            {
+                DrawCircleV(e.position, e.collider.circle.radius, color);
+            }
+            else if (e.collider_type == COLLIDER_TYPE_HALF_SPACE)
+            {
+                // "Flip" the normal to determine the direction of the half-space
+                Vector2 direction = { -e.collider.half_space.normal.y, e.collider.half_space.normal.x };
+                Vector2 p0 = e.position + direction * 1000.0f;
+                Vector2 p1 = e.position - direction * 1000.0f;
+                DrawLineEx(p0, p1, 5.0f, color);
+                DrawLineEx(e.position, e.position + e.collider.half_space.normal * 50.0f, 5.0f, GOLD);
+            }
+        }
+
+        // Hard-coded visuals for LE4:
+        Vector2 circle_pos = world.entities[2].position;
+        Vector2 half_space_pos = world.entities[1].position;
+        Vector2 normal = world.entities[1].collider.half_space.normal;
+
+        // AB = B - A
+        Vector2 to_circle = circle_pos - half_space_pos;
+        float proj = Vector2DotProduct(to_circle, normal);
+        DrawLineEx(half_space_pos, half_space_pos + to_circle, 5.0f, MAGENTA);
+        DrawCircleV(half_space_pos + normal * proj, 10.0f, PINK);
+        DrawLineEx(half_space_pos, half_space_pos + normal * proj, 4.0f, PINK);
+        // if proj is less than the radius of the circle, there's collision!
+
+        EndDrawing();
+    }
+
+    CloseWindow();
+    return 0;
 }
