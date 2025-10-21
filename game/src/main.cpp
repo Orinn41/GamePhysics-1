@@ -58,7 +58,7 @@ public:
 			objects[i].position = objects[i].position + objects[i].velocity * dt;
 			//accel = deltaV / time (change in velocity over time) therefore     deltaV = accel * time
 			objects[i].velocity = objects[i].velocity + accelerationGravity * dt;
-			
+
 		}
 	}
 };
@@ -101,7 +101,7 @@ void update()
 
 	cleanup();
 	world.accelerationGravity = { magnitude * cosf(direction * DEG2RAD), magnitude * sinf(direction * DEG2RAD) };
-    world.update();
+	world.update();
 	if (IsKeyPressed(KEY_SPACE))
 	{
 		FizziksObject newBird;
